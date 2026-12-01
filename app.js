@@ -212,12 +212,19 @@
     results.classList.add('visible');
 
     for (const file of imgs) {
-      // Build a record for this image. thumbUrl is a temporary browser URL
-      // that lets an <img> display the file before conversion.
+      // Snapshot the bytes NOW. Files picked via <input type=file> lose their
+      // backing store once the input is cleared (fileInput.value = ''), and
+      // drag-dropped files can be revoked too — reading them later throws
+      // NotReadableError. Holding our own Uint8Array + Blob keeps the image
+      // usable for thumbnails, probing and conversion.
+      const buf = await file.arrayBuffer();
+      const blob = new Blob([buf], { type: file.type || 'application/octet-stream' });
+      // thumbUrl is a temporary browser URL that lets an <img> display the file.
       const item = {
-        id: ++uid, file, name: file.name,
+        id: ++uid, name: file.name,
         w: 0, h: 0, size: file.size,
-        thumbUrl: URL.createObjectURL(file),
+        bytes: new Uint8Array(buf), blob,
+        thumbUrl: URL.createObjectURL(blob),
         outBlob: null, outName: null, state: 'idle'
       };
       items.push(item);
@@ -426,8 +433,9 @@
       const engine = await getIM(); // ensure the WASM engine is loaded
       setStatus(true, t('status.converting'));
 
-      // magick-wasm's read() wants raw bytes (Uint8Array), not a File object.
-      const bytes = new Uint8Array(await item.file.arrayBuffer());
+      // magick-wasm's read() wants raw bytes (Uint8Array) — snapshotted at
+      // add time, since the original File's backing store may be gone.
+      const bytes = item.bytes;
 
       // read() uses a callback: the MagickImage only lives inside it, and
       // whatever the callback returns becomes read()'s result. We do all the
