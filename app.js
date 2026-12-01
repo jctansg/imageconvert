@@ -24,6 +24,10 @@
     const langCode = langBtn.querySelector('.lang-code');
     const curFile = location.pathname.split('/').pop() || 'index.html';
 
+    /**
+     * Sync the menu's aria-selected state and the button's name/code
+     * with the language of the current page.
+     */
     const markLang = () => {
       langItems.forEach(li => {
         const on = li.dataset.value === curFile;
@@ -31,6 +35,7 @@
         if (on) { langFull.textContent = li.dataset.full; langCode.textContent = li.dataset.code; }
       });
     };
+    /** Hide the language menu and mark its button as collapsed. */
     const closeLang = () => {
       langMenu.hidden = true;
       langBtn.setAttribute('aria-expanded', 'false');
@@ -47,9 +52,11 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLang(); });
   }
 
-  // Share button: use the native share sheet when available, otherwise copy
-  // the page URL to the clipboard and confirm with a toast.
   const shareBtn = document.getElementById('shareBtn');
+  /**
+   * Share the current page: native share sheet when available,
+   * otherwise copy the URL to the clipboard and confirm with a toast.
+   */
   if (shareBtn) shareBtn.addEventListener('click', async () => {
     const data = { title: document.title, url: location.href };
     try {
@@ -62,6 +69,7 @@
   });
   // ---------- Footer share + contact dialog ----------
   const footShare = document.getElementById('footShare');
+  /** Delegate the footer share button to the header share handler. */
   if (footShare && shareBtn) footShare.addEventListener('click', () => shareBtn.click());
 
   const contactSheet = document.getElementById('contactSheet');
@@ -70,7 +78,9 @@
   const contactStatus = document.getElementById('contactStatus');
   const cfSend = document.getElementById('cfSend');
 
+  /** Hide the contact sheet, if it exists. */
   function closeContact(){ if (contactSheet) contactSheet.hidden = true; }
+  /** For each trigger: reset the sheet's status and open it focused on the name field. */
   contactBtns.forEach(btn => btn.addEventListener('click', () => {
     if (!contactSheet) return;
     contactStatus.hidden = true; contactStatus.textContent = '';
@@ -81,9 +91,19 @@
   document.querySelectorAll('[data-close-contact]').forEach(el => el.addEventListener('click', closeContact));
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && contactSheet && !contactSheet.hidden) closeContact(); });
 
+  /**
+   * Validate and POST the contact form (name/email/message plus the honeypot
+   * 'website' field) to the contact endpoint; show inline status and keep the
+   * send button disabled while the request is in flight.
+   */
   if (contactForm) contactForm.addEventListener('submit', async ev => {
     ev.preventDefault();
     if (cfSend.disabled) return;
+    /**
+     * Render a status line inside the sheet.
+     * @param {string} msg - message text
+     * @param {boolean} ok - true for success styling, false for error
+     */
     const status = (msg, ok) => {
       contactStatus.hidden = false;
       contactStatus.textContent = msg;
@@ -162,23 +182,35 @@
   let items = [];
   let uid = 0; // simple counter so every image gets a unique id
 
-  // Show a small notification that disappears after ~3.5 seconds.
+  /**
+   * Show a toast notification that auto-hides after ~3.6 s.
+   * @param {string} msg - text to display
+   * @sideeffect toggles .show on #toast; keeps the timer on toast._t
+   */
   function showToast(msg) {
     toast.textContent = msg;
     toast.classList.add('show');
     clearTimeout(toast._t); // cancel any toast timer already running
     toast._t = setTimeout(() => toast.classList.remove('show'), 3600);
   }
-  // Show/hide the little "working…" status pill, optionally with text.
+  /**
+   * Toggle the "working…" status pill.
+   * @param {boolean} on - visible when true
+   * @param {string} [text] - optional label for the pill
+   */
   function setStatus(on, text) {
     status.classList.toggle('visible', on);
     if (text) statusText.textContent = text;
   }
 
-  // Lazily load the ~10 MB WASM engine the first time it's needed,
-  // then reuse the same instance for every conversion afterwards.
-  // Note: initializeImageMagick() returns void — it initializes the static
-  // ImageMagick class, so we resolve with that class, not its return value.
+  /**
+   * Lazily fetch and initialize the ~10 MB ImageMagick WASM engine,
+   * then reuse the same instance for every conversion.
+   * initializeImageMagick() returns void — it initializes the static
+   * ImageMagick class, so we resolve with that class, not its return value.
+   * @returns {Promise<object>} the ready ImageMagick engine class
+   * @throws {Error} on fetch/init failure; clears imPromise so the next call retries
+   */
   async function getIM() {
     if (im) return im;
     if (!imPromise) {
@@ -202,8 +234,15 @@
   ['dragleave','drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('dragover'); }));
   dropzone.addEventListener('drop', e => addFiles(e.dataTransfer.files));
 
-  // Accept image files — by MIME type, or by extension as a fallback
-  // (some formats like .heic or .svg don't always report a MIME type).
+  /**
+   * Queue picked/dropped files: accept image/* MIME types or known image
+   * extensions (some formats like .heic/.svg don't always report a MIME type),
+   * snapshot each file's bytes eagerly, build a result card, and reveal the
+   * settings/results panels.
+   * @param {FileList|File[]} fileList - candidate files; non-images are skipped
+   * @returns {Promise<void>}
+   * @sideeffect appends cards to #grid, mutates `items`, shows a toast if none matched
+   */
   async function addFiles(fileList) {
     const imgs = [...fileList].filter(f => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|tiff?|ico|tga|avif|heic|svg)$/i.test(f.name));
     if (!imgs.length) { showToast(t('toast.noImages')); return; }
@@ -233,8 +272,13 @@
     updateSub();
   }
 
-  // Build the HTML card for one uploaded image: thumbnail, name, format picker,
-  // and Convert / Download buttons.
+  /**
+   * Build the result card DOM for one queued image (thumbnail, name, format
+   * picker, Convert/Download buttons) and wire up its handlers.
+   * @param {object} item - queue record created by addFiles()
+   * @returns {HTMLElement} the card element (caller appends it to #grid)
+   * @sideeffect starts async dimension probing via a hidden Image element
+   */
   function buildCard(item) {
     const card = document.createElement('div');
     card.className = 'card';
@@ -264,13 +308,16 @@
     // Probe the image's pixel dimensions by loading it in a hidden <img>.
     // onload fires once the browser has decoded enough to know the size.
     const probe = new Image();
+    /** Fill in pixel dimensions once the browser finishes decoding the thumbnail. */
     probe.onload = () => { item.w = probe.naturalWidth; item.h = probe.naturalHeight; metaEl.textContent = `${item.w}×${item.h} · ${fmtSize(item.size)}`; };
+    /** Fall back to a byte-size-only label when decoding fails. */
     probe.onerror = () => { metaEl.textContent = fmtSize(item.size); };
     probe.src = item.thumbUrl;
 
     // Wire up the buttons.
-    // Convert opens the settings dialog so the user can fine-tune this image.
+    /** Open the per-image convert dialog so the user can fine-tune this image. */
     convBtn.onclick = () => openConvDialog(item, convBtn, dlBtn, outEl);
+    /** Trigger a browser download of the converted blob via a temp anchor + object URL. */
     dlBtn.onclick = () => {
       if (!item.outBlob) return;
       // Same download trick as everywhere else: temp <a> + object URL.
@@ -280,7 +327,7 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     };
-    // Remove button: free the thumbnail URL and drop the card.
+    /** Remove this image: revoke its object URL, drop it from state, and hide panels when empty. */
     card.querySelector('[data-rm]').onclick = () => {
       URL.revokeObjectURL(item.thumbUrl);
       items = items.filter(i => i !== item);
@@ -296,20 +343,32 @@
     return card;
   }
 
-  // Escape user-controlled text before putting it into HTML, so a filename
-  // containing < or " can't break the page (or inject markup).
+  /**
+   * Escape user-controlled text before interpolating it into HTML markup,
+   * so a filename containing < or " can't break the page (or inject markup).
+   * @param {string} s - raw text
+   * @returns {string} HTML-escaped string
+   */
   function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-  // Turn a byte count into a friendly "x.x MB" / "x KB" string.
+  /**
+   * Format a byte count as a friendly "x.x MB" / "x KB" string.
+   * @param {number} b - size in bytes
+   * @returns {string}
+   */
   function fmtSize(b) { return b > 1048576 ? (b/1048576).toFixed(1)+' MB' : Math.max(1, Math.round(b/1024))+' KB'; }
-  // Strip the extension from a filename: "photo.jpeg" → "photo".
+  /**
+   * Strip the extension from a filename ("photo.jpeg" → "photo").
+   * @param {string} n - filename
+   * @returns {string} filename without its last extension
+   */
   function baseName(n) { return n.replace(/\.[^.]+$/, ''); }
-  // Update the "N images loaded" subtitle under the Results heading.
+  /** Update the "N images loaded" subtitle under the Results heading. */
   function updateSub() {
     resultsSub.textContent = items.length === 1
       ? t('sub.loadedOne', { n: items.length })
       : t('sub.loadedMany', { n: items.length });
   }
-  // Enable the zip button only when at least one image has been converted.
+  /** Enable the zip button only when at least one image has been converted. */
   function updateZipBtn() {
     zipBtn.disabled = !items.some(i => i.outBlob);
   }
@@ -321,9 +380,19 @@
   const resizeVal = document.getElementById('resizeVal');
   const resizeValLabel = document.getElementById('resizeValLabel');
 
-  // Shared helper: show/hide the "value" input and relabel it for a resize
-  // mode select. Used by both the global panel and the per-image dialog.
+  /**
+   * Shared helper: show/hide the "value" input and relabel it for a resize
+   * mode select. Used by both the global panel and the per-image dialog.
+   * @param {HTMLSelectElement} modeSel - resize-mode <select>
+   * @param {HTMLElement} valField - wrapper element shown/hidden per mode
+   * @param {HTMLElement} valLabel - element receiving the mode label
+   * @param {HTMLInputElement} valInput - value input reset to a mode default
+   */
   function wireResizeFields(modeSel, valField, valLabel, valInput) {
+    /**
+     * Apply the current mode: hide the value field for 'none', else label it
+     * percent/width/height and reset the input to that mode's default.
+     */
     const sync = () => {
       const v = modeSel.value;
       valField.style.display = v === 'none' ? 'none' : 'flex';
@@ -339,7 +408,10 @@
     document.getElementById('qualityVal').textContent = e.target.value;
   };
 
-  // Collect the current values of all global settings into one object.
+  /**
+   * Collect the current values of all global settings into one object.
+   * @returns {{format:string, quality:number, resizeMode:string, resizeVal:number, bg:string}}
+   */
   function readSettings() {
     return {
       format: document.getElementById('fmtSel').value,
@@ -372,7 +444,14 @@
   // so the chosen settings are applied to the right image on confirm.
   let pendingConv = null;
 
-  // Open the dialog pre-filled with the current global settings.
+  /**
+   * Open the per-image convert dialog pre-filled with the global settings.
+   * @param {object} item - image being converted
+   * @param {HTMLElement} convBtn - its Convert button (kept for post-close reuse)
+   * @param {HTMLElement} dlBtn - its download button
+   * @param {HTMLElement} outEl - its output-name label
+   * @sideeffect stores the target in pendingConv; locks body scroll
+   */
   function openConvDialog(item, convBtn, dlBtn, outEl) {
     pendingConv = { item, convBtn, dlBtn, outEl };
     const g = readSettings();
@@ -388,13 +467,17 @@
     document.body.style.overflow = 'hidden'; // lock background scroll
   }
 
+  /** Close the convert dialog, clear pendingConv, and restore body scroll. */
   function closeConvDialog() {
     convDialog.classList.remove('open');
     pendingConv = null;
     document.body.style.overflow = '';
   }
 
-  // Read the dialog's fields into the same settings shape as readSettings().
+  /**
+   * Read the dialog's fields into the same settings shape as readSettings().
+   * @returns {{format:string, quality:number, resizeMode:string, resizeVal:number, bg:string}}
+   */
   function readDialogSettings() {
     return {
       format: dFmt.value,
@@ -405,6 +488,7 @@
     };
   }
 
+  /** Confirm the dialog: convert pendingConv's image with the chosen settings. */
   convDialogGo.onclick = () => {
     if (!pendingConv) return;
     const s = readDialogSettings();
@@ -421,9 +505,18 @@
   });
 
   /* ---------- Conversion ---------- */
-  // Convert a single image using a settings object ({format, quality,
-  // resizeMode, resizeVal, bg}) — from the dialog for one image, or from
-  // readSettings() when converting all.
+  /**
+   * Convert one image with ImageMagick WASM: resize, set quality for lossy
+   * formats, flatten alpha onto the bg color for opaque formats, then encode
+   * to a Blob. Settings come from the dialog for one image or readSettings()
+   * when converting all.
+   * @param {object} item - queue record (uses its eager .bytes snapshot)
+   * @param {{format:string, quality:number, resizeMode:string, resizeVal:number, bg:string}} s - conversion settings
+   * @param {HTMLElement} convBtn - Convert button: disabled + spinner during work
+   * @param {HTMLElement} dlBtn - download button, unlocked on success
+   * @param {HTMLElement} outEl - label showing progress/result
+   * @returns {Promise<void>} resolves after success or failure — errors are toasted, not thrown
+   */
   async function convertOne(item, s, convBtn, dlBtn, outEl) {
     const targetFmt = s.format;
     convBtn.disabled = true;
@@ -488,8 +581,10 @@
     }
   }
 
-  // "Convert all" runs every image through convertOne, one at a time
-  // (sequential so we don't hammer the WASM engine with parallel jobs).
+  /**
+   * "Convert all": run every queued image through convertOne one at a time —
+   * sequential so we don't hammer the WASM engine with parallel jobs.
+   */
   document.getElementById('convertAllBtn').onclick = async () => {
     const btn = document.getElementById('convertAllBtn');
     btn.disabled = true;
@@ -506,7 +601,7 @@
     showToast(t('toast.allDone'));
   };
 
-  // "Clear all" wipes every image and hides the panels.
+  /** "Clear all": revoke object URLs, empty the queue/grid, hide panels, scroll to top. */
   document.getElementById('clearBtn').onclick = () => {
     items.forEach(i => URL.revokeObjectURL(i.thumbUrl));
     items = [];
@@ -517,7 +612,10 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // "Download all (.zip)" packs every converted image into one zip file.
+  /**
+   * "Download all (.zip)": pack every converted image into one zip via JSZip
+   * and trigger a browser download.
+   */
   zipBtn.onclick = async () => {
     const done = items.filter(i => i.outBlob);
     if (!done.length) return;
@@ -546,12 +644,13 @@
 
   /* ---------- Theme ---------- */
   const themeToggle = document.getElementById('themeToggle');
-  // Keep the toggle button's label/tooltip in sync with the current theme.
+  /** Keep the toggle button's label/tooltip in sync with the current theme. */
   function syncThemeLabel() {
     const dark = document.documentElement.dataset.theme === 'dark';
     themeToggle.setAttribute('aria-label', dark ? t('theme.toLight') : t('theme.toDark'));
     themeToggle.setAttribute('title', dark ? t('theme.light') : t('theme.dark'));
   }
+  /** Flip light/dark on <html>, persist the choice, and re-sync the label. */
   themeToggle.addEventListener('click', () => {
     const dark = document.documentElement.dataset.theme === 'dark';
     // Flip the theme attribute on <html>; CSS variables handle the rest.
