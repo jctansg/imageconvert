@@ -1,7 +1,7 @@
 /*
  * Service worker — Image Convert PWA
  * Cache-first for CDN assets, network-first for same-origin files.
- * Cache name: image-convert-v1.
+ * Cache name: image-convert-v2.
  * CDN hosts allowed: cdn.jsdelivr.net, cdnjs.cloudflare.com,
  * fonts.googleapis.com, fonts.gstatic.com, staticimgly.com.
  */
@@ -11,7 +11,7 @@
 // the page itself plus CDN-hosted libraries — is in the Cache API, so the
 // apps keep working with no internet connection.
 
-const CACHE = 'image-convert-v1';
+const CACHE = 'image-convert-v2';
 
 // Origins we treat as immutable CDN assets (versioned URLs, safe to cache
 // aggressively). Covers jsDelivr, cdnjs, Google Fonts, and the img.ly
